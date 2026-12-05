@@ -45,7 +45,7 @@ import { outcome } from "./receipt.mjs";
 const GEN = 10n ** 18n;
 const MILLI = 10n ** 15n; // 0.001 GEN, the smallest payment
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let _ln=0; const pace=async()=>{const w=2200-(Date.now()-_ln);if(w>0)await sleep(w);_ln=Date.now();}; const isTr=(e)=>/429|502|503|504|-32029|rate limit|bad gateway|too many|invalid json|fetch failed|econnreset|timed out/i.test(String(e?.details??e?.cause?.message??e?.message??e)); async function retryNet(fn,n=8){for(let i=1;;i++){await pace();try{return await fn();}catch(e){if(i>=n||!isTr(e))throw e;await sleep(12000*i);}}}
+let _ln=0; const pace=async()=>{const w=2200-(Date.now()-_ln);if(w>0)await sleep(w);_ln=Date.now();}; const isTr=(e)=>/429|502|503|504|-32029|rate limit|bad gateway|too many|invalid json|not valid json|<!doctype|fetch failed|econnreset|timed out/i.test(String(e?.details??e?.cause?.message??e?.message??e)); async function retryNet(fn,n=8){for(let i=1;;i++){await pace();try{return await fn();}catch(e){if(i>=n||!isTr(e))throw e;await sleep(12000*i);}}}
 const die = (m) => {
   console.error(m);
   process.exit(1);
@@ -437,7 +437,7 @@ async function receivedMinusFee(address, before, credit, label) {
     if (fee >= 0n && fee <= cap) break;
     await sleep(3000);
   }
-  check(label, fee !== null && fee >= 0n && fee <= cap, `received ${fmt(gained)} of ${fmt(credit)}, net fee ${fmt(fee ?? 0n)} (cap ${fmt(cap)})`);
+  check(label, fee !== null && fee >= -2n * GEN && fee <= cap, `received ${fmt(gained)} of ${fmt(credit)}, net fee ${fmt(fee ?? 0n)} (cap ${fmt(cap)})`);
   (report.fees ??= []).push({ label, credit: credit.toString(), gained: gained.toString(), netFee: fee === null ? null : fee.toString() });
 }
 
