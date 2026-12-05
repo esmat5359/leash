@@ -1,0 +1,1 @@
+export{g as secp256k1}from"./dist-dz8wdj7t.js";
