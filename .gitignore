@@ -1,0 +1,10 @@
+.env
+.leash-address
+node_modules/
+__pycache__/
+.pytest_cache/
+*.pyc
+reports/rehearsal/
+.rehearsal-tmp/
+artifacts/
+!rehearsal/stub/node_modules/
