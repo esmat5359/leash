@@ -45,6 +45,7 @@ import { outcome } from "./receipt.mjs";
 const GEN = 10n ** 18n;
 const MILLI = 10n ** 15n; // 0.001 GEN, the smallest payment
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let _ln=0; const pace=async()=>{const w=2200-(Date.now()-_ln);if(w>0)await sleep(w);_ln=Date.now();}; const isTr=(e)=>/429|502|503|504|-32029|rate limit|bad gateway|too many|invalid json|fetch failed|econnreset|timed out/i.test(String(e?.details??e?.cause?.message??e?.message??e)); async function retryNet(fn,n=8){for(let i=1;;i++){await pace();try{return await fn();}catch(e){if(i>=n||!isTr(e))throw e;await sleep(12000*i);}}}
 const die = (m) => {
   console.error(m);
   process.exit(1);
@@ -137,10 +138,10 @@ const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 // ---- the network clock (deadlines are judged by chain time) ----------------------------------------------------------
 
 async function rpc(method, params) {
-  const res = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  for(let k=1;;k++){try{const res = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
   const body = await res.json();
   if (body.error) throw new Error(`${method}: ${body.error.message ?? JSON.stringify(body.error)}`);
-  return { result: body.result, date: res.headers.get("date") };
+  return { result: body.result, date: res.headers.get("date") };}catch(e){if(k>=5)throw e;await sleep(4000*k);}}
 }
 let clockOffset = 0;
 async function syncClock() {
@@ -314,7 +315,7 @@ const skip = (why) => {
 
 let CONTRACT = null;
 const reader = sdk.createClient({ chain: studionet });
-const read = async (fn, args = []) => JSON.parse(String(await reader.readContract({ address: CONTRACT, functionName: fn, args })));
+const read = async (fn, args = []) => JSON.parse(String(await retryNet(()=>reader.readContract({ address: CONTRACT, functionName: fn, args }))));
 const getMandate = (id) => read("get_mandate", [id]);
 const getRequest = (id) => read("get_request", [id]);
 const stats = () => read("stats");
@@ -336,14 +337,14 @@ async function quoteFees(who, call) {
   });
   if (MOVES_MONEY.has(call.functionName) && typeof who.client.estimateTransactionFeesForWrite === "function") {
     try {
-      return shape(await who.client.estimateTransactionFeesForWrite({ account: who.account, ...call }), true);
+      return shape(await retryNet(()=>who.client.estimateTransactionFeesForWrite({ account: who.account, ...call }),4), true);
     } catch {
       /* a call that is meant to fail cannot be simulated: take the plain estimate below */
     }
   }
   if (typeof who.client.estimateTransactionFees === "function") {
     try {
-      return shape(await who.client.estimateTransactionFees({ executionBudgetPerRound: EXECUTION_BUDGET }), false);
+      return shape(await retryNet(()=>who.client.estimateTransactionFees({ executionBudgetPerRound: EXECUTION_BUDGET }),4), false);
     } catch {
       /* the endpoint cannot estimate (a legacy endpoint takes no fees at all) */
     }
@@ -358,10 +359,10 @@ async function send(who, fn, args, { value = 0n, label = fn, expectFail = false,
     const step = { label, fn, caller: who.name, value: value.toString(), expectedFail: expectFail, attempt };
     try {
       const fees = await quoteFees(who, call);
-      const hash = await who.client.writeContract(fees ? { ...call, fees } : call);
+      const hash = await retryNet(()=>who.client.writeContract(fees ? { ...call, fees } : call));
       step.hash = hash;
       const opts = { hash, retries: 400, interval: 3000 };
-      const receipt = typeof who.client.waitForDecision === "function" ? await who.client.waitForDecision(opts) : await who.client.waitForTransactionReceipt({ ...opts, status: "ACCEPTED" });
+      const receipt = typeof who.client.waitForDecision === "function" ? await retryNet(()=>who.client.waitForDecision(opts)) : await who.client.waitForTransactionReceipt({ ...opts, status: "ACCEPTED" });
       const out = outcome(receipt);
       step.ok = out.ok;
       step.status = out.status;
@@ -378,7 +379,7 @@ async function send(who, fn, args, { value = 0n, label = fn, expectFail = false,
     report.summary.transactions++;
     console.log(`  ${step.ok ? "ok " : expectFail ? "no " : "ERR"} ${label} by ${who.name} ${step.hash ?? ""} (${step.status})`);
     flush();
-    if (expectFail || step.ok || attempt >= retries) return step;
+    if(!expectFail&&!step.ok&&attempt<5&&/502|503|504|429|gateway|Too Many|JSON|fetch|ECONNRESET|timed out|-32603/i.test(step.status??"")){await sleep(10000);continue;} if (expectFail || step.ok || attempt >= retries) return step;
     console.log(`  retrying ${label} in ${pause}s`);
     await sleep(pause * 1000);
   }
