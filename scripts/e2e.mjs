@@ -45,7 +45,7 @@ import { outcome } from "./receipt.mjs";
 const GEN = 10n ** 18n;
 const MILLI = 10n ** 15n; // 0.001 GEN, the smallest payment
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let _ln=0; const pace=async()=>{const w=2200-(Date.now()-_ln);if(w>0)await sleep(w);_ln=Date.now();}; const isTr=(e)=>/429|502|503|504|-32029|rate limit|bad gateway|too many|invalid json|not valid json|<!doctype|fetch failed|econnreset|timed out/i.test(String(e?.details??e?.cause?.message??e?.message??e)); async function retryNet(fn,n=8){for(let i=1;;i++){await pace();try{return await fn();}catch(e){if(i>=n||!isTr(e))throw e;await sleep(12000*i);}}}
+let _ln=0; const pace=async()=>{const w=2200-(Date.now()-_ln);if(w>0)await sleep(w);_ln=Date.now();}; const isTr=(e)=>/429|502|503|504|-32029|rate limit|bad gateway|too many|invalid json|not valid json|<!doctype|fetch failed|econnreset|timed out/i.test(String(e?.details??e?.cause?.message??e?.message??e)); async function retryNet(fn,n=8){for(let i=1;;i++){await pace();try{return await fn();}catch(e){if(i>=n||!isTr(e))throw e;await sleep(/500 requests per hour/i.test(String(e?.details??e?.message??e))?65000:12000*i);}}}
 const die = (m) => {
   console.error(m);
   process.exit(1);
